@@ -364,9 +364,13 @@
             }
             for (var i = 1; i < allRows.length; i++) {
                 testNumber = allRows[i].split(',')
-                if (testNumber[6].includes('&')) {
-                    testNumber[6] = testNumber[6].replace("&", "&amp;")
+                for (var j = 1; j < testNumber.length; j++) {
+                    if (testNumber[j].includes('&')) {
+                        testNumber[j] = testNumber[j].replace('&', '&amp;')
+                        console.log(testNumber[j])
+                    }
                 }
+                
                 listNumbers.push(testNumber)
                 //listNumbers.push(allRows[i].split(','));
             }
