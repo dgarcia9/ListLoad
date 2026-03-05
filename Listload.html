@@ -1,0 +1,668 @@
+<html>
+    <head>
+        <style>
+            table {
+                width: 100%
+            }
+            table, th, td, th {
+                border: solid 1px #DDD;
+                border-collapse: collapse;
+                padding: 2px 3px;
+                text-align: center;
+                font-weight: normal;
+            }
+        </style>
+        <script src="xmlToJson.js"></script>        
+        <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.1/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-4bw+/aepP/YC94hEpVNVgiZdgIC5+VKNBQNGCHeKRQN+PtmoHDEXuppvnDJzQIu9" crossorigin="anonymous">
+    </head>
+    <body>
+        <h1>Aqua Numbers ***This is not a Five9 product but a demo page to show how to utilize Five9 APIs</h1>
+        <h2 id="info"></h2>
+        <div id="formGroup" class="formGroup">
+            <form action="">
+                <label for="username">Username:</label>
+                <input type="text" id="username" name="username" value ="" class="form-control">
+                <label for="password">Password</label>
+                <input type="password" id="password" name="password" value="" class="form-control">
+                <input type="button" id="loginBtn" class="btn btn-primary" value="Login" onclick="app()">
+                <input type="button" id="logoutBtn" class="btn btn-warning" value="Logout" onclick="location.reload();" hidden>
+            </form>
+        </div>
+        <div id="loginSection"></div>
+        <div class="listSection">
+        <div id="listDropdown" hidden>
+            <label for ="lists">Choose a list to add to:</label>
+            <select name="lists" id="lists"></select>            
+        </div>
+        <div id="clearList" hidden>
+            <button onclick="clearList()" class="btn btn-danger">Clear Selected List</button>
+        </div>
+    </div>
+        <br>
+        <div id="compContainer" hidden>
+            <label for="company">Filter Company Title: </label>
+            <select name="company" id="company" onchange="filter()"></select>
+        </div>
+        <br>
+        <div id="btnContainer" hidden>                        
+            <button onclick="addAll()" id="selectBtn" class="btn btn-secondary">Check All</button>            
+        </div>
+        <br>
+        <div id="submitRecords" hidden>
+            <button onclick="submitList()" class="btn btn-secondary">Add records to list</button>            
+        </div>
+        <br>
+        <div id="container" style="width:100%;overflow:auto;"></div>        
+        <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.1/dist/js/bootstrap.bundle.min.js" integrity="sha384-HwwvtgBNo3bZJJLYd8oVXjrBZt8cqVSpeBNS5n7C8IVInixGAoxmnlMuBnhbgrkm" crossorigin="anonymous"></script>
+    </body>
+    <script>       
+
+        var folderName = "TAM Reports"        
+        var reportName = "MASTER LIST REPORT"
+
+        var listNumbers = [];
+        var reportHeaders = [];
+        var addNumbers = [];
+        var removeNumbers = [];
+        var selectAll = true;
+        var companyLoc;
+        var masterList;
+        var masterListLoc;
+        var numberLoc;
+        var firstNameLoc;
+        var lastNameLoc;
+        var companyLoc;
+        var accountLoc;
+        mainArea = document.getElementById('info');
+        var successLogin = false;
+        var listIdentifier = document.getElementById("lists");
+        var myHeaders = {};
+        var url = "";
+        const re = /<return>(.*)<\/return>/;
+        const sleep = (delay) => new Promise((resolve) => setTimeout(resolve, delay));
+        company = "all";
+        var encodedString = "";
+        recordsDeleted = 0;        
+
+        function filter() {            
+            //console.log(removeNumbers);
+            document.getElementById("container").innerHTML="";   
+            var e = document.getElementById("company");
+            var value = e.value;            
+            createTable(listNumbers, value, reportHeaders, companyLoc);
+        }
+
+        async function app() {
+
+            url = "https://api.five9.com:443/wsadmin/v13/AdminWebService";
+
+            const username = document.getElementById("username").value;
+            const password = document.getElementById("password").value;
+            const userString = `${username}:${password}`;
+            encodedString = btoa(userString);            
+            
+            myHeaders = new Headers();
+            myHeaders.append("Content-Type", "application/xml");
+            myHeaders.append("Authorization", `Basic ${encodedString}`)            
+            if (successLogin === false) {
+                successLogin = await userLogin(url, myHeaders, username);
+            }
+            if (successLogin === true) {
+                document.getElementById("loginBtn").setAttribute('hidden', true);
+                document.getElementById("logoutBtn").removeAttribute('hidden');
+                document.getElementById("loginSection").innerHTML = "Getting Records - Please Wait";
+                const lists = await getLists(url, myHeaders);
+                parseListsXML(lists);
+                var identifier = await runReport(url, myHeaders, re);
+                await isReportRunning(url, myHeaders, identifier, re);
+                var report = await getReportResult(url, myHeaders, identifier);
+                listNumbers, reportHeaders, companyLoc = parseNumbersXMLS(report);
+                //console.log(reportHeaders);
+                companyList(listNumbers);
+                createTable(listNumbers, company, reportHeaders, companyLoc);
+            }
+        }        
+
+        async function main() {
+            url = "https://api.five9.com:443/wsadmin/v13/AdminWebService";
+
+            document.getElementById("loginSection").innerHTML = "Getting Records - Please Wait";          
+            
+            identifier = await runReport(url, myHeaders, re);
+            await isReportRunning(url, myHeaders, identifier, re);
+            report = await getReportResult(url, myHeaders, identifier);
+            listNumbers = []
+            reportHeaders = []
+            companyLoc = 0
+            listNumbers, reportHeaders, companyLoc = parseNumbersXMLS(report);
+                //console.log(reportHeaders);
+            filter()
+            }
+
+        async function clearList() {
+            var newList = listIdentifier.options[listIdentifier.selectedIndex].text;
+            const response = confirm(`Are you sure you want to clear ${newList}?`);
+            if (response === true) {
+                var raw = `<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:ser="http://service.admin.ws.five9.com/"> <soapenv:Header/> <soapenv:Body> <ser:addToListCsv> <listName>${newList}</listName> <listUpdateSettings> <allowDataCleanup>False</allowDataCleanup> <fieldsMapping> <columnNumber>1</columnNumber> <fieldName>number1</fieldName> <key>1</key> </fieldsMapping> <separator>,</separator> <skipHeaderLine>False</skipHeaderLine> <cleanListBeforeUpdate>1</cleanListBeforeUpdate> <crmAddMode>DONT_ADD</crmAddMode> <crmUpdateMode>DONT_UPDATE</crmUpdateMode> <listAddMode>ADD_IF_SOLE_CRM_MATCH</listAddMode> </listUpdateSettings> <csvData>5555555555</csvData> </ser:addToListCsv> </soapenv:Body></soapenv:Envelope>`
+                var requestOptions = {
+                    method: 'POST',
+                    headers: myHeaders,
+                    body: raw,
+                    redirect: 'follow'
+                };
+            
+                try {
+                    const response = await fetch(url, requestOptions);
+                    if (response.status === 401) {
+                        throw new Error('Unauthorized Access');
+                    } else if (!response.ok) {
+                        throw new Error(`HTTP error! status: ${response.status}`);
+                    }
+                    const success = await response.text();
+                } catch (error) {                    
+                    console.error(error);
+                }
+            }
+            main();
+        }
+
+        function addAll() {
+            document.getElementById("btnContainer").onclick = function() {
+                var inputs = document.getElementsByTagName("input");      
+                var newNumber = "";
+                for(var i = 3; i < inputs.length; i++) {
+                    //console.log(inputs[i].value)
+                    if(inputs[i].type == "checkbox") {
+                        inputs[i].checked = true;                        
+                    }                
+                    //newNumber = inputs[i].value;
+                    if (!addNumbers.includes(inputs[i].value)) {
+                        addNumbers.push(inputs[i].value);
+                }
+                //console.log(addNumbers);
+            }
+            //console.log(addNumbers);
+        } 
+    }
+
+        async function userLogin(url, myHeaders, username) {
+            var raw = `<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:ser="http://service.admin.ws.five9.com/"> <soapenv:Header/> <soapenv:Body> <ser:getUserGeneralInfo> <userName>${username}</userName> </ser:getUserGeneralInfo> </soapenv:Body> </soapenv:Envelope>`            
+            var requestOptions = {
+                method: 'POST',
+                headers: myHeaders,
+                body: raw,
+                redirect: 'follow'
+            };
+
+            const loginSection = document.getElementById("loginSection");            
+            
+            try {
+                const response = await fetch(url, requestOptions);
+                if (response.status === 401) {
+                    throw new Error('Unauthorized Access');
+                } else if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                const success = await response.text();
+                loginSection.innerHTML = "<p style='color:black'>Logged In</p>";
+                return true;
+
+            } catch (error) {
+                loginSection.innerHTML = "<p style='color:red'>Error Logging In!</p>";
+                console.error(error);
+                return false;
+            }
+        }
+
+        async function getLists(url, myHeaders) {
+            var raw = '<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:ser="http://service.admin.ws.five9.com/">   <soapenv:Header/>   <soapenv:Body>      <ser:getListsInfo>      </ser:getListsInfo>   </soapenv:Body></soapenv:Envelope>'
+
+            var requestOptions = {
+                method: 'POST',
+                headers: myHeaders,
+                body: raw,
+                redirect: 'follow'
+            };
+            try {
+                const response = await fetch(url, requestOptions);
+                if (!response.ok) {
+                    throw new Error (`HTTP error! status: ${response.status}`);
+                }
+                const lists = await response.text();
+                return lists;
+            } catch (error) {
+                console.error(error);
+            }
+        }
+
+        function parseListsXML(lists) {
+            var listNames = [];
+            var json = xmlToJson.parse(lists);
+            let i = 0;
+            while (i < json['env:Envelope']['env:Body']['ns2:getListsInfoResponse']['return'].length) {
+                listNames.push(json['env:Envelope']['env:Body']['ns2:getListsInfoResponse']['return'][i]['name']);
+                i++;
+            }
+            //console.log(listNames);
+            listLocation = document.getElementById('listDropdown');
+            //listLocation.removeAttribute("hidden");            
+            var select = document.getElementById('lists');            
+            for (i = 0; i < listNames.length; i++) {
+                var opt = listNames[i];
+                var el = document.createElement('option');
+                el.textContent = opt;
+                el.value = opt;
+                select.appendChild(el);
+            } 
+        }
+
+        async function runReport(url, myHeaders, re) {
+            var raw = `<soapenv:Envelope xmlns:soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\" xmlns:ser=\"http://service.admin.ws.five9.com/\">\r\n    <soapenv:Header/>\r\n    <soapenv:Body>\r\n        <ser:runReport>\r\n            <!--Optional:-->\r\n            <folderName>${folderName}</folderName>\r\n            <!--Optional:-->\r\n            <reportName>${reportName}</reportName>\r\n            <!--Optional:-->\r\n            <criteria>\r\n                <time>\r\n                    <!--Optional:-->\r\n                    <end>2029-12-31T23:00:00.000-07:00</end>\r\n                    <!--Optional:-->\r\n                    <start>2021-01-01T00:00:00.000-07:00</start>\r\n                </time>\r\n            </criteria>\r\n        </ser:runReport>\r\n    </soapenv:Body>\r\n</soapenv:Envelope>`;
+
+                var requestOptions = {
+                    method: 'POST',
+                    headers: myHeaders,
+                    body: raw,
+                    redirect: 'follow'
+                };
+                try {
+                    const response = await fetch(url, requestOptions);
+
+                    if (!response.ok) {
+                        throw new Error (`HTTP error! status: ${response.status}`);
+                    }
+                    const identifier = await response.text();
+                    const identifierString = identifier.match(re);
+                    return identifierString[1];                    
+                } catch (error) {
+                    console.error(error);
+                }
+        }
+
+        async function isReportRunning(url, myHeaders, identifierString, re) {
+            var raw = `<soapenv:Envelope xmlns:soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\" xmlns:ser=\"http://service.admin.ws.five9.com/\">\r\n   <soapenv:Header/>\r\n   <soapenv:Body>\r\n      <ser:isReportRunning>\r\n         <!--Optional:-->\r\n         <identifier>${identifierString}</identifier>\r\n      </ser:isReportRunning>\r\n   </soapenv:Body>\r\n</soapenv:Envelope>`
+
+            var requestOptions = {
+                    method: 'POST',
+                    headers: myHeaders,
+                    body: raw,
+                    redirect: 'follow'
+                }; 
+
+            try {
+                const response = await fetch(url, requestOptions);
+
+                if (!response.ok) {
+                    throw new Error (`HTTP error! status: ${response.status}`);
+                }
+                const running = await response.text();
+                var isRunning = running.match(re);                
+                if (isRunning[1] == "true") {
+                    await sleep(5000)
+                    isReportRunning(url, myHeaders, identifierString, re);
+                }
+                if (isRunning[1] == "false") {
+                    return "done";
+                }
+            } catch (error) {
+                console.error(error);
+            }
+        }
+
+        async function getReportResult(url, myHeaders, identifierString) {
+            var raw = `<soapenv:Envelope xmlns:soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\" xmlns:ser=\"http://service.admin.ws.five9.com/\">\r\n   <soapenv:Header/>\r\n   <soapenv:Body>\r\n      <ser:getReportResultCsv>\r\n         <!--Optional:-->\r\n         <identifier>${identifierString}</identifier>\r\n      </ser:getReportResultCsv>\r\n   </soapenv:Body>\r\n</soapenv:Envelope>`
+
+            var requestOptions = {
+                method: 'POST',
+                headers: myHeaders,
+                body: raw,
+                redirect: 'follow'
+                };
+            try {
+                const response = await fetch(url, requestOptions);
+
+                if (!response.ok) {
+                    throw new Error (`HTTP error! status: ${response.status}`);
+                }
+                const report = await response.text();
+                return report
+            } catch (error) {
+                console.error(error);
+            }
+        }
+
+        function parseNumbersXMLS(report) {            
+            var json = xmlToJson.parse(report);
+            //console.log(json);
+            //console.log(json['env:Envelope']['env:Body']['ns2:getReportResultResponse']['return']['records'][0]['values']['data'].length);
+            //console.log(json['env:Envelope']['env:Body']['ns2:getReportResultResponse']['return']['header']['values']['data'][0]);
+            reportData = json['env:Envelope']['env:Body']['ns2:getReportResultCsvResponse']['return'];
+            var allRows = reportData.split(/\r?\n|\r/);            
+            reportHeaders = allRows[0].split(',')
+            for (var i = 0; i < reportHeaders.length; i++) {
+                if (reportHeaders[i] == 'company') {
+                    companyLoc = i;
+                }
+                if (reportHeaders[i] == 'LIST NAME') {
+                    masterListLoc = i;
+                }
+                if (reportHeaders[i] == 'number1') {
+                    numberLoc = i;
+                }
+                if (reportHeaders[i] == 'first_name') {
+                    firstNameLoc = i;
+                }
+                if (reportHeaders[i] == 'last_name') {
+                    lastNameLoc = i;
+                }
+                if (reportHeaders[i] == 'company') {
+                    companyLoc = i;
+                }
+                if (reportHeaders[i] == 'ACCOUNT') {
+                    accountLoc = i;
+                }
+            }
+            for (var i = 1; i < allRows.length; i++) {
+                listNumbers.push(allRows[i].split(','));
+            }
+            
+            if (listNumbers.length < 2) {
+                noRecords()
+            } else {
+            
+                masterList = listNumbers[0][masterListLoc];
+
+                return listNumbers, reportHeaders, companyLoc
+            }
+        };
+
+        function noRecords() {
+            document.getElementById("loginSection").innerHTML = "No records on report";
+        }
+
+        function createTable(numbers, company, reportHeaders, companyLoc) {
+            //console.log(removeNumbers);            
+
+            console.log("Creating new table");
+            addNumbers = [];
+            var data = reportHeaders;
+
+            tablearea = document.getElementById('container');
+            table = document.createElement('table');  
+            table.setAttribute('id', 'myTable');
+            table.setAttribute('class', 'table');
+            thead = document.createElement('thead');
+            tr = document.createElement('tr');
+
+            for (var i = 0; i < data.length; i++) {
+                var headerTxt = document.createTextNode(data[i]);
+                th = document.createElement('th');
+                th.appendChild(headerTxt);
+                tr.appendChild(th);
+                thead.appendChild(tr);
+            }
+            headerTxt = document.createTextNode('Add to list');
+            th = document.createElement('th');
+            th.appendChild(headerTxt);
+            tr.appendChild(th);
+            thead.appendChild(tr);
+
+            table.appendChild(thead);                        
+            
+            for (var i = 0; i < numbers.length; i++) {
+                //console.log(numbers[i][2])
+                phoneNumber = numbers[i][numberLoc]
+                if (company == "all") {                    
+                    //console.log(typeof numbers[i][2])
+                    let tr = document.createElement('tr');
+                    
+                    for (let z = 0; z < numbers[i].length; z++) {
+                        tr.appendChild(document.createElement('td'));
+                    };
+
+                    var callCheckbox = document.createElement("INPUT");
+                    callCheckbox.type = "checkbox";
+                    callCheckbox.setAttribute('id', 'row' + i);
+                    callCheckbox.setAttribute('value', (phoneNumber + "," + numbers[i][firstNameLoc] + "," + numbers[i][lastNameLoc] + "," + numbers[i][companyLoc] + "," + numbers[i][accountLoc]));
+                    callCheckbox.setAttribute('onclick', 'addToListBulk(this)');
+                    
+                    var colCount = 0;                    
+                    for (let z = 0; z < numbers[i].length; z++) {
+                        if (typeof numbers[i][z] == "object") {
+                            tr.cells[z].appendChild(document.createTextNode(""));    
+                        } else {
+                            tr.cells[z].appendChild(document.createTextNode(numbers[i][z]));                        
+                        };
+                        colCount++;
+                    };
+
+                    var newCell = tr.insertCell(colCount);
+                    newCell.appendChild(callCheckbox);
+
+                    table.appendChild(tr);
+                } else {
+                    if (numbers[i][companyLoc] == company) {
+                        //console.log("Does list contain " + phoneNumber + " " + numbers[i].includes(phoneNumber));
+                        //console.log("Does list contain " + phoneNumber + " " + listNumbers[i].includes(phoneNumber));
+                        //console.log("Does list contain " + phoneNumber + " " + removeNumbers.includes(String(phoneNumber)));
+                        //console.log(typeof(phoneNumber));
+                        if (!removeNumbers.includes(String(phoneNumber))) {
+                            //console.log(typeof numbers[i][2])
+                            tr = document.createElement('tr');
+                            for (let z = 0; z < numbers[i].length; z++) {
+                                tr.appendChild(document.createElement('td'));
+                            };
+
+                            var callCheckbox = document.createElement("INPUT");
+                            callCheckbox.type = "checkbox";
+                            callCheckbox.setAttribute('id', 'row' + i);
+                            callCheckbox.setAttribute('value', (phoneNumber + "," + numbers[i][firstNameLoc] + "," + numbers[i][lastNameLoc] + "," + numbers[i][companyLoc] + "," + numbers[i][accountLoc]));
+                            callCheckbox.setAttribute('onclick', 'addToListBulk(this)');
+                            if (addNumbers.includes(String(phoneNumber))) {
+                                callCheckbox.setAttribute("checked", true);
+                            };
+
+                            var colCount = 0;
+                            for (let z = 0; z < numbers[i].length; z++) {
+                                if (typeof numbers[i][z] == "object") {
+                                    tr.cells[z].appendChild(document.createTextNode(""));    
+                                } else {
+                                    tr.cells[z].appendChild(document.createTextNode(numbers[i][z]));                        
+                                };                       
+                                colCount++;
+                            };
+
+                            var newCell = tr.insertCell(colCount);
+                            newCell.appendChild(callCheckbox);
+
+                            table.appendChild(tr);
+                        }
+                    }
+                }
+            }
+            
+            tablearea.appendChild(table); 
+            
+            document.getElementById("listDropdown").removeAttribute("hidden");
+            document.getElementById("clearList").removeAttribute("hidden");
+            document.getElementById("btnContainer").removeAttribute("hidden");
+            document.getElementById("compContainer").removeAttribute("hidden");
+            document.getElementById("submitRecords").removeAttribute("hidden");
+            document.getElementById("loginSection").innerHTML = "";
+    }
+
+    function companyList(numbers) {        
+            companyNames = [];
+            var select = document.getElementById('company');
+            var el = document.createElement('option');
+            el.textContent = "all";
+            el.value = "all";
+            select.appendChild(el);
+            for (i = 0; i < numbers.length; i++) {
+                if (!companyNames.includes(numbers[i][companyLoc])) {
+                    var opt = numbers[i][companyLoc];
+                    el = document.createElement('option');
+                    el.textContent = opt;
+                    el.value = opt;
+                    select.appendChild(el);
+                    companyNames.push(numbers[i][companyLoc]);
+                }
+            } 
+    }
+
+    function addToListBulk(number) {
+        if (document.getElementById(number.id).checked) {
+            addNumbers.push(number.value + "\n");
+        } else {
+            var index = addNumbers.indexOf(number.value);
+            if (index > -1) {
+                addNumbers.splice(index, 1);
+            }
+        }
+    }
+
+    function submitList() { 
+        if (addNumbers.length > 0) {
+            //console.log(listIdentifier.value);
+            var text = listIdentifier.options[listIdentifier.selectedIndex].text;
+            const response = confirm(`Are you sure you want to add ${addNumbers.length} numbers to ${text}?`);    
+            if (response === true) {
+                submitRecord2(0);        
+            }
+        }
+    }
+
+
+
+    function addToList(number) {
+        var text = listIdentifier.options[listIdentifier.selectedIndex].text;
+        //console.log(listIdentifier.value);
+        const response = confirm(`Are you sure you want to add ${number} to ${text}?`);    
+        if (response === true) {
+            submitRecord2(number);        
+        }
+    };    
+
+    async function submitRecord2(number) {
+        document.getElementById('listDropdown').setAttribute("hidden", true);
+        document.getElementById('clearList').setAttribute("hidden", true);
+        document.getElementById("btnContainer").setAttribute("hidden", true);
+        document.getElementById("compContainer").setAttribute("hidden", true);
+        document.getElementById("submitRecords").setAttribute("hidden", true);
+        document.getElementById("myTable").setAttribute("hidden", true);
+        document.getElementById("loginSection").innerHTML = "MOVING RECORDS - Please Wait";
+
+        var listName = listIdentifier.options[listIdentifier.selectedIndex].text;
+        var updateList = "";
+
+        console.log("Adding numbers to be moved");
+
+        for (i = 0; i < addNumbers.length; i++) {
+            updateList = updateList + addNumbers[i] + "\n"
+            console.log("Added new record: ", addNumbers[i])
+        }
+
+        //console.log(updateList);
+
+        myHeaders2 = new Headers();
+        myHeaders2.append("Content-Type", "application/xml");
+        myHeaders2.append("Authorization", `Basic ${encodedString}`)
+        console.log("Output CSV: ", updateList);
+        var raw = `<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:ser="http://service.admin.ws.five9.com/"> <soapenv:Header/> <soapenv:Body> <ser:addToListCsv> <listName>${listName}</listName> <listUpdateSettings> <allowDataCleanup>False</allowDataCleanup> <fieldsMapping> <columnNumber>1</columnNumber> <fieldName>number1</fieldName> <key>1</key> </fieldsMapping> <fieldsMapping><columnNumber>2</columnNumber><fieldName>first_name</fieldName><key>1</key></fieldsMapping><fieldsMapping><columnNumber>3</columnNumber><fieldName>last_name</fieldName><key>1</key></fieldsMapping> <fieldsMapping><columnNumber>4</columnNumber><fieldName>company</fieldName><key>1</key></fieldsMapping><fieldsMapping><columnNumber>5</columnNumber><fieldName>ACCOUNT</fieldName><key>1</key></fieldsMapping><separator>,</separator><skipHeaderLine>False</skipHeaderLine><cleanListBeforeUpdate>False</cleanListBeforeUpdate><crmAddMode>DONT_ADD</crmAddMode><crmUpdateMode>DONT_UPDATE</crmUpdateMode><listAddMode>ADD_FIRST</listAddMode></listUpdateSettings><csvData>${updateList}</csvData></ser:addToListCsv></soapenv:Body></soapenv:Envelope>`
+        var requestOptions = {
+            method: 'POST',
+            headers: myHeaders2,
+            body: raw,
+            redirect: 'follow'
+        }                
+        console.log("SEND THIS INFORMATION: ", raw);
+        const response = await fetch(url, requestOptions);
+
+        if (!response.ok) {
+            const message = `An error has occured: ${response.status}`;
+
+            throw new Error(message);
+            document.getElementById("loginSection").innerHTML = "ERROR! Please see logs!";
+        } else {
+            identifier = await response.text();
+            identifier = xmlToJson.parse(identifier);
+            identifier = identifier['env:Envelope']['env:Body']['ns2:addToListCsvResponse']['return']['identifier'];
+            console.log(identifier);
+            await isImportRunning(url, myHeaders, identifier, re);
+            await deleteRecord2(updateList)            
+        };
+        
+        updateList = "";
+        addNumbers =[];
+
+        await sleep(5000);
+
+        main();
+    };    
+
+    async function deleteRecord2(numbersToDelete) {
+        console.log(numbersToDelete);
+        var listName = listIdentifier.options[listIdentifier.selectedIndex].text;        
+
+        //console.log(numbersToDelete);
+
+        myHeaders2 = new Headers();
+        myHeaders2.append("Content-Type", "application/xml");
+        myHeaders2.append("Authorization", `Basic ${encodedString}`)
+        var raw = `<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:ser="http://service.admin.ws.five9.com/"> <soapenv:Header/> <soapenv:Body> <ser:deleteFromListCsv> <listName>${masterList}</listName> <listDeleteSettings> <allowDataCleanup>False</allowDataCleanup> <fieldsMapping> <columnNumber>1</columnNumber> <fieldName>number1</fieldName> <key>1</key> </fieldsMapping> <fieldsMapping> <columnNumber>2</columnNumber> <fieldName>first_name</fieldName> <key>1</key> </fieldsMapping><fieldsMapping> <columnNumber>3</columnNumber> <fieldName>last_name</fieldName> <key>1</key> </fieldsMapping> <fieldsMapping><columnNumber>4</columnNumber><fieldName>company</fieldName><key>1</key></fieldsMapping><fieldsMapping><columnNumber>5</columnNumber><fieldName>ACCOUNT</fieldName><key>1</key></fieldsMapping> <separator>,</separator> <skipHeaderLine>False</skipHeaderLine> <listDeleteMode>DELETE_IF_SOLE_CRM_MATCH</listDeleteMode> </listDeleteSettings> <csvData>${numbersToDelete}</csvData> </ser:deleteFromListCsv> </soapenv:Body> </soapenv:Envelope>`
+        var requestOptions = {
+            method: 'POST',
+            headers: myHeaders2,
+            body: raw,
+            redirect: 'follow'
+        }        
+        //console.log(requestOptions);
+        //console.log(raw);
+        const response = await fetch(url, requestOptions);
+
+        if (!response.ok) {
+            const message = `An error has occured: ${response.status}`;
+
+            throw new Error(message);
+            document.getElementById("loginSection").innerHTML = "ERROR! Please see logs!";
+        } else {
+            identifier = await response.text();
+            identifier = xmlToJson.parse(identifier);
+            identifier = identifier['env:Envelope']['env:Body']['ns2:deleteFromListCsvResponse']['return']['identifier'];
+            console.log(identifier);
+            await isImportRunning(url, myHeaders, identifier, re);
+        };
+    };
+
+    async function isImportRunning(url, myHeaders, identifierString, re) {
+            console.log(identifierString)
+            var raw = `<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:ser="http://service.admin.ws.five9.com/"> <soapenv:Header/> <soapenv:Body> <ser:isImportRunning> <identifier> <identifier>${identifierString}</identifier> </identifier> </ser:isImportRunning> </soapenv:Body> </soapenv:Envelope>`
+
+            var requestOptions = {
+                    method: 'POST',
+                    headers: myHeaders,
+                    body: raw,
+                    redirect: 'follow'
+                }; 
+
+            try {
+                const response = await fetch(url, requestOptions);
+
+                if (!response.ok) {
+                    throw new Error (`HTTP error! status: ${response.status}`);
+                }
+                const running = await response.text();
+                var isRunning = running.match(re);                
+                if (isRunning[1] == "true") {
+                    await sleep(5000)
+                    isImportRunning(url, myHeaders, identifierString, re);
+                }
+                if (isRunning[1] == "false") {
+                    return "done";
+                }
+            } catch (error) {
+                console.error(error);
+            }
+        }
+    </script>
+</html>
