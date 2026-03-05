@@ -171,12 +171,12 @@
                 var inputs = document.getElementsByTagName("input");      
                 var newNumber = "";
                 for(var i = 3; i < inputs.length; i++) {
-                    //console.log(inputs[i].value)
                     if(inputs[i].type == "checkbox") {
                         inputs[i].checked = true;                        
                     }                
                     //newNumber = inputs[i].value;
                     if (!addNumbers.includes(inputs[i].value)) {
+                        //console.log("HERE 3", inputs[i].value)
                         addNumbers.push(inputs[i].value);
                 }
                 //console.log(addNumbers);
@@ -358,12 +358,17 @@
                 if (reportHeaders[i] == 'company') {
                     companyLoc = i;
                 }
-                if (reportHeaders[i] == 'ACCOUNT') {
+                if (reportHeaders[i] == 'Account') {
                     accountLoc = i;
                 }
             }
             for (var i = 1; i < allRows.length; i++) {
-                listNumbers.push(allRows[i].split(','));
+                testNumber = allRows[i].split(',')
+                if (testNumber[6].includes('&')) {
+                    testNumber[6] = testNumber[6].replace("&", "&amp;")
+                }
+                listNumbers.push(testNumber)
+                //listNumbers.push(allRows[i].split(','));
             }
             
             if (listNumbers.length < 2) {
@@ -521,7 +526,7 @@
         }
     }
 
-    function submitList() { 
+    function submitList() {
         if (addNumbers.length > 0) {
             //console.log(listIdentifier.value);
             var text = listIdentifier.options[listIdentifier.selectedIndex].text;
@@ -558,7 +563,7 @@
         console.log("Adding numbers to be moved");
 
         for (i = 0; i < addNumbers.length; i++) {
-            updateList = updateList + addNumbers[i] + "\n"
+            updateList = updateList +  addNumbers[i] + "\n"
             console.log("Added new record: ", addNumbers[i])
         }
 
@@ -567,15 +572,14 @@
         myHeaders2 = new Headers();
         myHeaders2.append("Content-Type", "application/xml");
         myHeaders2.append("Authorization", `Basic ${encodedString}`)
-        console.log("Output CSV: ", updateList);
-        var raw = `<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:ser="http://service.admin.ws.five9.com/"> <soapenv:Header/> <soapenv:Body> <ser:addToListCsv> <listName>${listName}</listName> <listUpdateSettings> <allowDataCleanup>False</allowDataCleanup> <fieldsMapping> <columnNumber>1</columnNumber> <fieldName>number1</fieldName> <key>1</key> </fieldsMapping> <fieldsMapping><columnNumber>2</columnNumber><fieldName>first_name</fieldName><key>1</key></fieldsMapping><fieldsMapping><columnNumber>3</columnNumber><fieldName>last_name</fieldName><key>1</key></fieldsMapping> <fieldsMapping><columnNumber>4</columnNumber><fieldName>company</fieldName><key>1</key></fieldsMapping><fieldsMapping><columnNumber>5</columnNumber><fieldName>ACCOUNT</fieldName><key>1</key></fieldsMapping><separator>,</separator><skipHeaderLine>False</skipHeaderLine><cleanListBeforeUpdate>False</cleanListBeforeUpdate><crmAddMode>DONT_ADD</crmAddMode><crmUpdateMode>DONT_UPDATE</crmUpdateMode><listAddMode>ADD_FIRST</listAddMode></listUpdateSettings><csvData>${updateList}</csvData></ser:addToListCsv></soapenv:Body></soapenv:Envelope>`
+        var raw = `<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:ser="http://service.admin.ws.five9.com/"> <soapenv:Header/> <soapenv:Body> <ser:addToListCsv> <listName>${listName}</listName> <listUpdateSettings> <allowDataCleanup>False</allowDataCleanup> <fieldsMapping> <columnNumber>1</columnNumber> <fieldName>number1</fieldName> <key>1</key> </fieldsMapping> <fieldsMapping><columnNumber>2</columnNumber><fieldName>first_name</fieldName><key>1</key></fieldsMapping><fieldsMapping><columnNumber>3</columnNumber><fieldName>last_name</fieldName><key>1</key></fieldsMapping> <fieldsMapping><columnNumber>4</columnNumber><fieldName>company</fieldName><key>1</key></fieldsMapping><fieldsMapping><columnNumber>5</columnNumber><fieldName>Account</fieldName><key>1</key></fieldsMapping><separator>,</separator><skipHeaderLine>False</skipHeaderLine><cleanListBeforeUpdate>False</cleanListBeforeUpdate><crmAddMode>DONT_ADD</crmAddMode><crmUpdateMode>DONT_UPDATE</crmUpdateMode><listAddMode>ADD_FIRST</listAddMode></listUpdateSettings><csvData>${updateList}</csvData></ser:addToListCsv></soapenv:Body></soapenv:Envelope>`
         var requestOptions = {
             method: 'POST',
             headers: myHeaders2,
             body: raw,
             redirect: 'follow'
         }                
-        console.log("SEND THIS INFORMATION: ", raw);
+        console.log("SEND THIS INFORMATION E: ", raw);
         const response = await fetch(url, requestOptions);
 
         if (!response.ok) {
@@ -609,7 +613,7 @@
         myHeaders2 = new Headers();
         myHeaders2.append("Content-Type", "application/xml");
         myHeaders2.append("Authorization", `Basic ${encodedString}`)
-        var raw = `<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:ser="http://service.admin.ws.five9.com/"> <soapenv:Header/> <soapenv:Body> <ser:deleteFromListCsv> <listName>${masterList}</listName> <listDeleteSettings> <allowDataCleanup>False</allowDataCleanup> <fieldsMapping> <columnNumber>1</columnNumber> <fieldName>number1</fieldName> <key>1</key> </fieldsMapping> <fieldsMapping> <columnNumber>2</columnNumber> <fieldName>first_name</fieldName> <key>1</key> </fieldsMapping><fieldsMapping> <columnNumber>3</columnNumber> <fieldName>last_name</fieldName> <key>1</key> </fieldsMapping> <fieldsMapping><columnNumber>4</columnNumber><fieldName>company</fieldName><key>1</key></fieldsMapping><fieldsMapping><columnNumber>5</columnNumber><fieldName>ACCOUNT</fieldName><key>1</key></fieldsMapping> <separator>,</separator> <skipHeaderLine>False</skipHeaderLine> <listDeleteMode>DELETE_IF_SOLE_CRM_MATCH</listDeleteMode> </listDeleteSettings> <csvData>${numbersToDelete}</csvData> </ser:deleteFromListCsv> </soapenv:Body> </soapenv:Envelope>`
+        var raw = `<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:ser="http://service.admin.ws.five9.com/"> <soapenv:Header/> <soapenv:Body> <ser:deleteFromListCsv> <listName>${masterList}</listName> <listDeleteSettings> <allowDataCleanup>False</allowDataCleanup> <fieldsMapping> <columnNumber>1</columnNumber> <fieldName>number1</fieldName> <key>1</key> </fieldsMapping> <fieldsMapping> <columnNumber>2</columnNumber> <fieldName>first_name</fieldName> <key>1</key> </fieldsMapping><fieldsMapping> <columnNumber>3</columnNumber> <fieldName>last_name</fieldName> <key>1</key> </fieldsMapping> <fieldsMapping><columnNumber>4</columnNumber><fieldName>company</fieldName><key>1</key></fieldsMapping><fieldsMapping><columnNumber>5</columnNumber><fieldName>Account</fieldName><key>1</key></fieldsMapping> <separator>,</separator> <skipHeaderLine>False</skipHeaderLine> <listDeleteMode>DELETE_IF_SOLE_CRM_MATCH</listDeleteMode> </listDeleteSettings> <csvData>${numbersToDelete}</csvData> </ser:deleteFromListCsv> </soapenv:Body> </soapenv:Envelope>`
         var requestOptions = {
             method: 'POST',
             headers: myHeaders2,
